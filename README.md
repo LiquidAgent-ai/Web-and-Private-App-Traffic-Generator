@@ -38,14 +38,17 @@ Optional environment variables:
 
 1. Install [Rust](https://rustup.rs/) and the Visual Studio Build Tools (C++ workload).
 2. Install Google Chrome or Chromium.
-3. From the project root:
+3. From the project root, build the release `.exe`:
 
 ```cmd
 cargo build --release
-cargo run --release
 ```
 
-The release binary is `target\release\persona_traffic_generator.exe`. Run it from the project root so it can find `config\`.
+The release binary is `target\release\persona_traffic_generator.exe`. It is a GUI executable: double-click it to open the app window. No console window appears.
+
+Keep `config\` next to the project so the app can find it. The binary looks for `config\` in the current directory, then walks up from the `.exe` path. Launching `target\release\persona_traffic_generator.exe` from the repository finds the repo `config\` folder.
+
+Debug builds (`cargo build` or `cargo run`) still attach a console, which is useful while developing.
 
 ### Linux (Ubuntu/Debian)
 
@@ -73,8 +76,11 @@ cargo run --release
 
 ## Quick Start
 
+**Windows:** build with `cargo build --release`, then double-click `target\release\persona_traffic_generator.exe`.
+
+**Linux:** from the repository root:
+
 ```bash
-cd traffic_generator   # or the repository root
 cargo run --release
 ```
 

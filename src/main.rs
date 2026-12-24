@@ -1,5 +1,9 @@
 //! Persona Traffic Generator — main entry point.
 
+// Release Windows builds use the GUI subsystem so double-clicking the .exe
+// opens the app window without a console. Debug builds keep a console.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use persona_traffic_generator::{run_gui, ConfigManager};
 
 fn main() {
