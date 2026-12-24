@@ -4,12 +4,14 @@ A self-contained desktop application that generates realistic browser traffic fo
 
 Each instance runs independently on a single machine (Windows or Linux). No controller VM, no shared-folder orchestration.
 
+This is the Rust port of the original Python/Tkinter/Playwright application. Config JSON formats, personas, run modes, logging, and non-goals are unchanged.
+
 ---
 
 ## Features
 
-- **4 built-in personas**: Nurse, Marketing, Radiology, Doctors — each with unique browsing patterns, site lists, and behavioral weights
-- **Realistic browsing**: Full Chromium browser via Playwright with scrolling, link clicking, tab management, search engine usage, and randomized dwell times
+- **Built-in personas** loaded from `config/personas/*.json` — each with unique browsing patterns, site lists, and behavioral weights
+- **Realistic browsing**: Full Chromium browser with scrolling, link clicking, tab management, search engine usage, and randomized dwell times
 - **Policy challenge behaviors**: AI tool access, restricted-geography sites, TLS certificate tests, phishing simulation pages, EICAR malware download tests
 - **Private app testing**: GUI-defined internal FQDNs with allow/deny per persona
 - **Result classification**: Automatic detection of Zscaler block pages, warnings, redirects, timeouts, DNS failures
@@ -22,35 +24,49 @@ Each instance runs independently on a single machine (Windows or Linux). No cont
 
 ## Requirements
 
-- **Python 3.10+** (3.11 or 3.12 recommended)
-- **Playwright** (installed via pip)
-- A display (the browser runs in headed mode — not headless)
+- **Rust stable** (1.85+ recommended) and Cargo
+- **Google Chrome or Chromium** installed and on `PATH` (headed mode — not headless)
+- A display (Windows desktop, or Linux X11/Wayland)
+
+Optional environment variables:
+
+| Variable | Purpose |
+|----------|---------|
+| `CHROME` / `GOOGLE_CHROME_BIN` / `CHROMIUM_PATH` | Explicit Chrome/Chromium binary path |
 
 ### Windows
 
+1. Install [Rust](https://rustup.rs/) and the Visual Studio Build Tools (C++ workload).
+2. Install Google Chrome or Chromium.
+3. From the project root:
+
 ```cmd
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-python -m playwright install chromium
+cargo build --release
+cargo run --release
 ```
+
+The release binary is `target\release\persona_traffic_generator.exe`. Run it from the project root so it can find `config\`.
 
 ### Linux (Ubuntu/Debian)
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y python3 python3-pip python3-tk
-pip3 install -r requirements.txt
-python3 -m playwright install chromium
-python3 -m playwright install-deps
+sudo apt-get install -y build-essential pkg-config libx11-dev libxkbcommon-dev \
+  libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+  libgl1-mesa-dev
+# Install Google Chrome or Chromium, then:
+cargo build --release
+cargo run --release
 ```
 
 ### Linux (RHEL/Fedora)
 
 ```bash
-sudo dnf install -y python3 python3-pip python3-tkinter
-pip3 install -r requirements.txt
-python3 -m playwright install chromium
-python3 -m playwright install-deps
+sudo dnf install -y gcc gcc-c++ make pkg-config libX11-devel libxkbcommon-devel \
+  wayland-devel mesa-libGL-devel
+# Install Google Chrome or Chromium, then:
+cargo build --release
+cargo run --release
 ```
 
 ---
@@ -58,9 +74,8 @@ python3 -m playwright install-deps
 ## Quick Start
 
 ```bash
-cd traffic_generator
-python main.py          # Windows
-python3 main.py         # Linux
+cd traffic_generator   # or the repository root
+cargo run --release
 ```
 
 1. Select a persona from the dropdown
@@ -71,29 +86,29 @@ python3 main.py         # Linux
 6. Click **Stop** when finished
 7. Check `logs/` and `screenshots/` for results
 
+Run from the project root (the directory that contains `config/`). The binary also searches parent directories of its own path for `config/`.
+
 ---
 
 ## Directory Structure
 
 ```
 traffic_generator/
-  main.py                        # Entry point
-  requirements.txt
-
-  app/
-    gui/main_window.py           # Tkinter GUI
-    core/
-      config_manager.py          # Loads all JSON config
-      run_session.py             # Main async run loop
-      state_machine.py           # Lifecycle state machine
-    engine/
-      behavior_engine.py         # Selects next action type/target
-      browser_manager.py         # Playwright browser control
-      action_executor.py         # Executes action plans
-      result_classifier.py       # Classifies allowed/blocked/etc.
-    logging/loggers.py           # Event, summary, error, screenshot
-    models/models.py             # All data models and enums
-    utils/helpers.py             # Time, random, file, validation
+  Cargo.toml
+  Cargo.lock
+  src/
+    main.rs                      # Entry point
+    gui.rs                       # Desktop GUI
+    config.rs                    # Loads all JSON config
+    session.rs                   # Main async run loop
+    state.rs                     # Lifecycle state machine
+    behavior.rs                  # Selects next action type/target
+    browser.rs                   # Chromium control
+    executor.rs                  # Executes action plans
+    classifier.rs                # Classifies allowed/blocked/etc.
+    logging.rs                   # Event, summary, error, screenshot
+    models.rs                    # All data models and enums
+    helpers.rs                   # Time, random, file, validation
 
   config/
     global_settings.json
@@ -105,6 +120,8 @@ traffic_generator/
       marketing.json
       radiology.json
       doctors.json
+      it_admin.json
+      contractor.json
 
   logs/                          # JSONL event logs, summaries
   screenshots/                   # Auto-captured on block/warn/fail
@@ -130,8 +147,8 @@ Each persona JSON includes:
 - Top-level weights (normal / gray_area / violation)
 - Nested violation weights (ai / restricted_geo / tls / phish / malware)
 - Behavior tuning (dwell times, click depth, tab chance, etc.)
-- 50 legitimate sites, 15 restricted-geo sites, 5 TLS test sites
-- 5 phishing simulation targets, 3-5 AI tools, 20 search queries
+- Legitimate sites, restricted-geo sites, TLS test sites
+- Phishing simulation targets, AI tools, search queries
 
 ### Private Apps (`config/private_apps.json`)
 
@@ -168,20 +185,23 @@ EICAR test file URLs only. The app navigates to the download URL — it never ex
 
 ---
 
-## Deploying on Multiple VMs
+## Tests
 
-Install identically on each VM. Configure each with a different persona or different private app list. Each VM operates independently — no coordination needed.
+```bash
+cargo test
+```
+
+A headed Chromium smoke test against a local page is available with:
+
+```bash
+cargo test --test browser_smoke -- --ignored --nocapture
+```
 
 ---
 
-## Packaging (Future)
+## Deploying on Multiple VMs
 
-The project structure is PyInstaller-ready:
-
-```bash
-pip install pyinstaller
-pyinstaller --onefile --windowed main.py
-```
+Install identically on each VM. Configure each with a different persona or different private app list. Each VM operates independently — no coordination needed.
 
 ---
 
